@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - URL-encode the folder and file names of files in the user workspace (`/files/{path}`) as required by the openEO API, e.g. for names with spaces, umlauts, `%` or `?`
+- `Connection.listProcesses()` returns all processes instead of only the first 50 on back-ends that paginate `GET /processes`
 
 ## [2.12.0] - 2026-04-17
 

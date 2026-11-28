@@ -389,7 +389,7 @@ class Connection {
 	 * @throws {Error}
 	 */
 	async listProcesses(namespace = null) {
-		const pages = this.paginateProcesses(namespace);
+		const pages = this.paginateProcesses(namespace, null);
 		return await pages.nextPage([], false);
 	}
 
