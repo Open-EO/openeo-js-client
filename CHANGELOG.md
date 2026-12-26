@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - URL-encode the folder and file names of files in the user workspace (`/files/{path}`) as required by the openEO API, e.g. for names with spaces, umlauts, `%` or `?`
+- Fix namespace normalisation truncating namespaces that contain an `@` (e.g. EGI Check-in user namespaces such as `u:<hash>@egi.eu`) when they are given as shareable URLs, which made listing and describing user-defined processes return empty results
 
 ## [2.12.0] - 2026-04-17
 
