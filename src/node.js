@@ -121,14 +121,30 @@ class Environment {
 	 * @throws {Error}
 	 */
 	static async downloadResults(con, assets, targetFolder) {
-		let files = [];
-		const promises = assets.map(async (link) => {
+		// Assets may share the same file name in different folders (e.g. one
+		// data.tif per tile), so make the local names unique upfront instead
+		// of silently overwriting each other.
+		const usedNames = new Set();
+		const targetPaths = assets.map((link) => {
 			let parsedUrl = url.parse(link.href);
-			let targetPath = path.join(targetFolder, path.basename(parsedUrl.pathname));
+			let fileName = path.basename(parsedUrl.pathname);
+			if (usedNames.has(fileName)) {
+				const ext = path.extname(fileName);
+				const base = fileName.slice(0, fileName.length - ext.length);
+				let counter = 1;
+				while (usedNames.has(`${base}-${counter}${ext}`)) {
+					counter++;
+				}
+				fileName = `${base}-${counter}${ext}`;
+			}
+			usedNames.add(fileName);
+			return path.join(targetFolder, fileName);
+		});
+
+		const promises = assets.map(async (link, index) => {
 			let data = await con.download(link.href, false);
 			if (data instanceof Stream.Readable) {
-				await Environment.saveToFile(data, targetPath);
-				files.push(targetPath);
+				await Environment.saveToFile(data, targetPaths[index]);
 			}
 			else {
 				throw new Error("Data retrieved is not a Stream");
@@ -136,7 +152,7 @@ class Environment {
 		});
 
 		await Promise.all(promises);
-		return files;
+		return targetPaths;
 	}
 
 	/**
@@ -151,14 +167,17 @@ class Environment {
 	 */
 	static saveToFile(data, filename) {
 		return new Promise((resolve, reject) => {
-			let writeStream = fs.createWriteStream(filename);
-			writeStream.on('close', (err) => {
+			// pipeline forwards errors from both streams, so a dropped
+			// connection or a failed write rejects instead of hanging
+			// forever or crashing the process with an unhandled error.
+			Stream.pipeline(data, fs.createWriteStream(filename), (err) => {
 				if (err) {
-					return reject(err);
+					reject(err);
 				}
-				resolve();
+				else {
+					resolve();
+				}
 			});
-			data.pipe(writeStream);
 		});
 	}
 }
