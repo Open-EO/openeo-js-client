@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - URL-encode the folder and file names of files in the user workspace (`/files/{path}`) as required by the openEO API, e.g. for names with spaces, umlauts, `%` or `?`
+- Node.js: `downloadResults()` no longer silently overwrites result assets that share the same file name, and failed downloads (dropped connection, write errors) now reject instead of hanging forever or crashing the process
 
 ## [2.12.0] - 2026-04-17
 
