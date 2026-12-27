@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - URL-encode the folder and file names of files in the user workspace (`/files/{path}`) as required by the openEO API, e.g. for names with spaces, umlauts, `%` or `?`
+- Don't send the `Authorization` header to a different origin than the back-end when following server-provided links (e.g. pagination `next` links), so that the access token is not leaked to third parties. Explicitly authorized downloads (`download(url, true)`) are unaffected.
 
 ## [2.12.0] - 2026-04-17
 
