@@ -1254,6 +1254,23 @@ class Connection {
 	}
 
 	/**
+	 * Checks whether a URL points to the same origin as the back-end.
+	 *
+	 * Relative URLs are resolved against the base URL of the back-end.
+	 *
+	 * @protected
+	 * @param {string} url - Absolute or relative URL to check.
+	 * @returns {boolean} `true` if the URL has the same origin as the back-end.
+	 */
+	_isSameOrigin(url) {
+		try {
+			return new URL(url, this.baseUrl).origin === new URL(this.baseUrl).origin;
+		} catch(error) {
+			return false;
+		}
+	}
+
+	/**
 	 * Sends a HTTP request.
 	 * 
 	 * Options mostly conform to axios,
@@ -1275,7 +1292,14 @@ class Connection {
 	 */
 	async _send(options, abortController = null) {
 		options.baseURL = this.baseUrl;
-		if (typeof options.authorization === 'undefined' || options.authorization === true) {
+		// Only send the authorization header to the back-end itself (same origin),
+		// unless it was explicitly requested (e.g. `download(url, true)`).
+		// Server-provided links (e.g. pagination `next` links, queryables or
+		// monitor links) may point to a different origin and must not receive
+		// the user's access token.
+		const authorize = options.authorization === true
+			|| (typeof options.authorization === 'undefined' && this._isSameOrigin(options.url));
+		if (authorize) {
 			if (!options.headers) {
 				options.headers = {};
 			}
