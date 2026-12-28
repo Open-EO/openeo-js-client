@@ -174,6 +174,12 @@ class Job extends BaseEntity {
 	 * It may also be executed once at the beginning.
 	 * The callback receives the updated job (this object) and the logs (array) passed.
 	 * 
+	 * If requesting the job status or the logs fails (e.g. due to a transient
+	 * back-end or network error), the callback is executed with the job, an empty
+	 * logs array and the error as third parameter, and monitoring continues with
+	 * the next interval. Call the returned stop function from the callback to
+	 * stop monitoring after an error.
+	 * 
 	 * The monitoring stops once the job has finished, was canceled or errored out.
 	 * 
 	 * This is only supported if describeJob is supported by the back-end.
@@ -198,25 +204,47 @@ class Job extends BaseEntity {
 		let lastStatus = this.status;
 		let intervalId = null;
 		let logIterator = null;
+		let stopped = false;
+		let running = false;
 		if (capabilities.hasFeature('debugJob') && requestLogs) {
 			logIterator = this.debugJob();
 		}
 		let monitorFn = async () => {
-			if (this.getDataAge() > 1) {
-				await this.describeJob();
+			if (stopped || running) {
+				return;
 			}
-			let logs = logIterator ? await logIterator.nextLogs() : [];
-			if (lastStatus !== this.status || logs.length > 0) {
-				callback(this, logs);
-			}
-			lastStatus = this.status;
-			if (STOP_STATUS.includes(this.status)) {
-				stopFn(); // eslint-disable-line no-use-before-define
+			running = true;
+			try {
+				let logs;
+				try {
+					if (this.getDataAge() > 1) {
+						await this.describeJob();
+					}
+					logs = logIterator ? await logIterator.nextLogs() : [];
+				} catch (error) {
+					if (!stopped) {
+						callback(this, [], error);
+					}
+					return;
+				}
+				if (stopped) {
+					return;
+				}
+				if (lastStatus !== this.status || logs.length > 0) {
+					callback(this, logs);
+				}
+				lastStatus = this.status;
+				if (STOP_STATUS.includes(this.status)) {
+					stopFn(); // eslint-disable-line no-use-before-define
+				}
+			} finally {
+				running = false; // eslint-disable-line require-atomic-updates -- guard is checked and set synchronously above
 			}
 		};
 		setTimeout(monitorFn, 0);
 		intervalId = setInterval(monitorFn, interval * 1000);
 		let stopFn = () => {
+			stopped = true;
 			if (intervalId) {
 				clearInterval(intervalId);
 				intervalId = null;
