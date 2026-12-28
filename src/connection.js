@@ -236,6 +236,79 @@ class Connection {
 		return response.data;
 	}
 
+
+	/**
+	 * Fetches all pages of a paginated list endpoint by following the
+	 * `rel: "next"` links, so that the `list*()` methods really return
+	 * all items even if the back-end paginates its responses (which it
+	 * may do regardless of the requested limit).
+	 *
+	 * @protected
+	 * @async
+	 * @param {Pages} pages - The paginated endpoint to fetch.
+	 * @param {Array.<object>} [oldObjects=[]] - Existing objects to update, if any.
+	 * @param {boolean} [toArray=true] - Whether to return the objects as a simplified array or as an object with all information.
+	 * @returns {Promise<Array.<object>|object>}
+	 * @throws {Error}
+	 */
+	async _listAll(pages, oldObjects = [], toArray = true) {
+		const seenUrls = new Set();
+		let result = null;
+		let items = [];
+		let links = [];
+		let missing = [];
+		while (pages.hasNextPage()) {
+			if (seenUrls.has(pages.nextUrl)) {
+				throw new Error(`Pagination loop detected: the back-end returned the same "next" link twice (${pages.nextUrl})`);
+			}
+			seenUrls.add(pages.nextUrl);
+			const page = await pages.nextPage(oldObjects.concat(items), toArray);
+			const pageItems = toArray ? page : page[pages.key];
+			for (const item of pageItems) {
+				if (!items.includes(item)) {
+					items.push(item);
+				}
+			}
+			const pageLinks = page.links;
+			if (Array.isArray(pageLinks)) {
+				links = pageLinks;
+			}
+			const pageMissing = page['federation:missing'];
+			if (Array.isArray(pageMissing)) {
+				for (const backend of pageMissing) {
+					if (!missing.includes(backend)) {
+						missing.push(backend);
+					}
+				}
+			}
+			if (!toArray) {
+				if (result === null) {
+					result = page;
+				}
+				else if (Array.isArray(page.namespaces)) {
+					const namespaces = Array.isArray(result.namespaces) ? result.namespaces : [];
+					for (const namespace of page.namespaces) {
+						if (!namespaces.includes(namespace)) {
+							namespaces.push(namespace);
+						}
+					}
+					result.namespaces = namespaces;
+				}
+			}
+		}
+		if (toArray) {
+			items.links = links;
+			items['federation:missing'] = missing;
+			return items;
+		}
+		result[pages.key] = items;
+		result.links = links;
+		if (missing.length > 0 || Array.isArray(result['federation:missing'])) {
+			result['federation:missing'] = missing;
+		}
+		return result;
+	}
+
 	/**
 	 * List all collections available on the back-end.
 	 * 
@@ -248,7 +321,7 @@ class Connection {
 	 */
 	async listCollections() {
 		const pages = this.paginateCollections(null);
-		return await pages.nextPage([], false);
+		return await this._listAll(pages, [], false);
 	}
 
 	/**
@@ -390,7 +463,7 @@ class Connection {
 	 */
 	async listProcesses(namespace = null) {
 		const pages = this.paginateProcesses(namespace);
-		return await pages.nextPage([], false);
+		return await this._listAll(pages, [], false);
 	}
 
 	/**
@@ -681,7 +754,7 @@ class Connection {
 	 */
 	async listFiles() {
 		const pages = this.paginateFiles(null);
-		return await pages.nextPage();
+		return await this._listAll(pages);
 	}
 
 	/**
@@ -793,7 +866,7 @@ class Connection {
 	 */
 	async listUserProcesses(oldProcesses = []) {
 		const pages = this.paginateUserProcesses(null);
-		return await pages.nextPage(oldProcesses);
+		return await this._listAll(pages, oldProcesses);
 	}
 
 	/**
@@ -924,8 +997,7 @@ class Connection {
 	 */
 	async listJobs(oldJobs = []) {
 		const pages = this.paginateJobs(null);
-		const firstPage = await pages.nextPage(oldJobs);
-		return firstPage;
+		return await this._listAll(pages, oldJobs);
 	}
 
 	/**
@@ -995,7 +1067,7 @@ class Connection {
 	 */
 	async listServices(oldServices = []) {
 		const pages = this.paginateServices(null);
-		return await pages.nextPage(oldServices);
+		return await this._listAll(pages, oldServices);
 	}
 
 	/**
