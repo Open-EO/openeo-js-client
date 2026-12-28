@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `list*()` methods (e.g. `listProcesses()`, `listJobs()`, `listCollections()`) now follow `rel: "next"` pagination links and return all items instead of silently dropping every page after the first when a back-end paginates its responses
 - URL-encode the folder and file names of files in the user workspace (`/files/{path}`) as required by the openEO API, e.g. for names with spaces, umlauts, `%` or `?`
 
 ## [2.12.0] - 2026-04-17
